@@ -372,23 +372,14 @@ fn pq_message(
 }
 
 /// Returns the signature of `key` for the PQ input of an unlocked [`pq_only_spend`] of a coin
-/// locked to `commitment`, on a network of `network` kind, ending with `hash_type`.
-fn sign_for(
-    key: &PqSigningKey,
-    commitment: [u8; 32],
-    network: NetworkKind,
-    hash_type: u8,
-) -> Vec<u8> {
-    let mut signature = key.sign(&pq_message(
+/// locked to `commitment`, on a network of `network` kind.
+fn sign_for(key: &PqSigningKey, commitment: [u8; 32], network: NetworkKind) -> Vec<u8> {
+    key.sign(&pq_message(
         commitment,
         LockTime::unlocked(),
         u32::MAX,
         network,
-    ));
-    *signature
-        .last_mut()
-        .expect("a signature ends with its hash type") = hash_type;
-    signature
+    ))
 }
 
 /// Returns the unlock script that pushes `arguments`, then `body`.
@@ -472,9 +463,7 @@ fn pq_signature_opcodes_and_domain_conformance_through_is_valid_pq() {
         ("OP_CHECKPQSIGADD", &add_body),
     ] {
         let commitment = sha256(body);
-        let sign = |key: &PqSigningKey, network: NetworkKind, hash_type: u8| {
-            sign_for(key, commitment, network, hash_type)
-        };
+        let sign = |key: &PqSigningKey, network: NetworkKind| sign_for(key, commitment, network);
         let eval_signature = |signature: Vec<u8>| {
             eval_raw(
                 &input_script(&[signature], body),
@@ -484,46 +473,27 @@ fn pq_signature_opcodes_and_domain_conformance_through_is_valid_pq() {
             )
         };
 
-        let good = sign(&KEY1, NetworkKind::Regtest, SIGHASH_ALL);
+        let good = sign(&KEY1, NetworkKind::Regtest);
         assert_eq!(eval_signature(good.clone()), Ok(()), "{opcode}");
 
         let mut flipped = good;
         flipped[100] ^= 0x01;
         for (name, signature) in [
-            (
-                "another key",
-                sign(&KEY2, NetworkKind::Regtest, SIGHASH_ALL),
-            ),
+            ("another key", sign(&KEY2, NetworkKind::Regtest)),
             ("a flipped bit", flipped),
             (
                 "a short signature",
-                [
-                    vec![1; zpq_blake2_160::SIGNATURE_BYTES - 1],
-                    vec![SIGHASH_ALL],
-                ]
-                .concat(),
+                vec![1; zpq_blake2_160::SIGNATURE_BYTES - 1],
             ),
-            ("hash type 0x00", sign(&KEY1, NetworkKind::Regtest, 0x00)),
-            ("hash type 0xff", sign(&KEY1, NetworkKind::Regtest, 0xff)),
-            (
-                "a Mainnet signature",
-                sign(&KEY1, NetworkKind::Mainnet, SIGHASH_ALL),
-            ),
-            (
-                "a Testnet signature",
-                sign(&KEY1, NetworkKind::Testnet, SIGHASH_ALL),
-            ),
+            ("a Mainnet signature", sign(&KEY1, NetworkKind::Mainnet)),
+            ("a Testnet signature", sign(&KEY1, NetworkKind::Testnet)),
         ] {
             let result = eval_signature(signature);
             assert!(is_pq_error(&result), "{opcode} accepts {name}: {result:?}");
         }
-        for hash_type in [0x02, 0x81] {
-            assert_eq!(
-                eval_signature(sign(&KEY1, NetworkKind::Regtest, hash_type)),
-                Err(Error::SighashTypeNotAll),
-                "{opcode} with hash type {hash_type:#04x}",
-            );
-        }
+        let mut suffixed = sign(&KEY1, NetworkKind::Regtest);
+        suffixed.push(SIGHASH_ALL);
+        assert!(is_pq_error(&eval_signature(suffixed)), "{opcode}");
     }
 
     // An empty signature declines to sign: `OP_CHECKPQSIG` pushes false, `OP_CHECKPQSIGVERIFY`
@@ -558,12 +528,7 @@ fn pq_signature_opcodes_and_domain_conformance_through_is_valid_pq() {
     // The commitment is the SHA-256 hash of the body alone.
     let commitment = sha256(&checksig_body);
     let unlock_script = input_script(
-        &[sign_for(
-            &KEY1,
-            commitment,
-            NetworkKind::Regtest,
-            SIGHASH_ALL,
-        )],
+        &[sign_for(&KEY1, commitment, NetworkKind::Regtest)],
         &checksig_body,
     );
     let mut flipped = commitment;
@@ -599,7 +564,7 @@ fn pq_signature_opcodes_and_domain_conformance_through_is_valid_pq() {
         (&[0xff, 0xff, 0xff, 0x7f], &[0x00, 0x00, 0x00, 0x80, 0x00]),
     ] {
         let body = adds_to(sum);
-        let signature = sign_for(&KEY1, sha256(&body), NetworkKind::Regtest, SIGHASH_ALL);
+        let signature = sign_for(&KEY1, sha256(&body), NetworkKind::Regtest);
         assert_eq!(
             eval(&[signature, count.to_vec()], &body),
             Ok(()),
@@ -656,7 +621,7 @@ fn pq_script_limits_and_opcode_conformance_through_is_valid_pq() {
     );
     assert!(is_pq_error(&truncated), "{truncated:?}");
 
-    // An argument takes up to a signature and its hash type byte.
+    // An argument takes up to one Bonsai signature.
     assert_eq!(eval(&[vec![9; MAX_ARGUMENT_BYTES - 1]], &drop_body), Ok(()));
     assert_eq!(eval(&[vec![9; MAX_ARGUMENT_BYTES]], &drop_body), Ok(()));
     assert!(is_pq_error(&eval(
@@ -826,7 +791,7 @@ fn pq_check_budget_and_threshold_conformance_through_is_valid_pq() {
     ]
     .concat();
     let commitment = sha256(&copies_signature);
-    let signature = sign_for(&KEY1, commitment, NetworkKind::Regtest, SIGHASH_ALL);
+    let signature = sign_for(&KEY1, commitment, NetworkKind::Regtest);
     let unpadded = input_script(&[vec![], signature.clone()], &copies_signature).len();
     for (len, valid) in [(15_623, false), (15_624, true)] {
         // The padding push takes 3 bytes more than the empty one.
@@ -847,7 +812,7 @@ fn pq_check_budget_and_threshold_conformance_through_is_valid_pq() {
         }
         body.push(OP_1);
         let commitment = sha256(&body);
-        let signature = sign_for(&KEY1, commitment, NetworkKind::Regtest, SIGHASH_ALL);
+        let signature = sign_for(&KEY1, commitment, NetworkKind::Regtest);
         let unlock_script = input_script(&vec![signature; checks], &body);
         let result = eval_raw(&unlock_script, commitment, LockTime::unlocked(), u32::MAX);
         if checks <= MAX_INPUT_CHECKS {
@@ -866,7 +831,7 @@ fn pq_check_budget_and_threshold_conformance_through_is_valid_pq() {
     }
     threshold.extend([OP_2, OP_NUMEQUAL]);
     let commitment = sha256(&threshold);
-    let signatures = keys.map(|key| sign_for(key, commitment, NetworkKind::Regtest, SIGHASH_ALL));
+    let signatures = keys.map(|key| sign_for(key, commitment, NetworkKind::Regtest));
     for signers in 0u8..8 {
         // The first key checks the top argument, so the arguments are in reverse key order.
         let arguments: Vec<_> = (0..3)
@@ -959,7 +924,7 @@ fn a_threshold_pq_spend_counts_one_check_per_key() {
     assert_eq!(pq_input_sigop_count(&input, &bonsai_coin([0; 32])), 0);
 }
 
-/// A body that copies its one signature runs two checks, but its input script is 7,903 bytes
+/// A body that copies its one signature runs two checks, but its input script is 7,902 bytes
 /// long, which pays for one check of 7,812 bytes. The spend counts one check, and fails.
 #[test]
 fn a_copied_signature_pays_for_one_check() {
@@ -975,9 +940,9 @@ fn a_copied_signature_pays_for_one_check() {
     ]
     .concat();
     let commitment = sha256(&body);
-    let signature = sign_for(&KEY1, commitment, NetworkKind::Regtest, SIGHASH_ALL);
+    let signature = sign_for(&KEY1, commitment, NetworkKind::Regtest);
     let unlock_script = input_script(&[signature], &body);
-    assert_eq!(unlock_script.len(), 7_903);
+    assert_eq!(unlock_script.len(), 7_902);
 
     let cached = CachedFfiTransaction::new(
         Arc::new(pq_only_spend(
@@ -1010,7 +975,7 @@ fn a_threshold_is_charged_for_its_signatures_not_its_keys() {
     }
     body.extend([OP_2, OP_NUMEQUAL]);
     let commitment = sha256(&body);
-    let signature = sign_for(&KEY1, commitment, NetworkKind::Regtest, SIGHASH_ALL);
+    let signature = sign_for(&KEY1, commitment, NetworkKind::Regtest);
     // Nineteen empty arguments, then the signatures that the first two checks take.
     let mut arguments = vec![Vec::new(); 19];
     arguments.extend([signature.clone(), signature]);

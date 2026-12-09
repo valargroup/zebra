@@ -1,0 +1,4 @@
+project: zebra-consensus
+kind: breaking
+body: NU8 validation accepts raw Bonsai signatures and rejects the previous suffixed encoding in post-quantum transparent spends.
+time: 2026-12-08T23:00:00.000000000Z

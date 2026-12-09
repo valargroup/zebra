@@ -1419,8 +1419,7 @@ async fn the_mempool_counts_pq_checks_towards_the_sigop_limit_before_verifying_t
 
     const COIN: u64 = 100_000_000;
     let body = body_with_checks(15);
-    let mut signature = vec![0; pq::MAX_ARGUMENT_BYTES - 1];
-    signature.push(0x01);
+    let signature = vec![0; pq::MAX_ARGUMENT_BYTES];
 
     let mut pq_input = pq_input(PQ_OUTPOINT);
     pq_input.unlock_script = pq_unlock_script(&vec![&signature[..]; 15], &body);

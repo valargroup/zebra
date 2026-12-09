@@ -448,7 +448,7 @@ result_large_err = "allow"
 # upstream. librustzcash `zip248-pq-transparent` sits on zcash/librustzcash#2271, and
 # zcash_script `pq-evaluator` sits on the `SigHashAllOnly` interpreter flag
 # (ZcashFoundation/zcash_script#323).
-zcash_script = { git = "https://github.com/valargroup/zcash_script", rev = "eb64bac46dc38e7c4e85fcc8c0bee659a93632c6" }
+zcash_script = { git = "https://github.com/valargroup/zcash_script", rev = "2a37aca1246f660bd60be571b7a827a5fa9d778f" }
 equihash = { git = "https://github.com/valargroup/librustzcash", rev = "e74ff1ab13e0db184841c456c7fbfce0c2210bdb" }
 f4jumble = { git = "https://github.com/valargroup/librustzcash", rev = "e74ff1ab13e0db184841c456c7fbfce0c2210bdb" }
 zcash_address = { git = "https://github.com/valargroup/librustzcash", rev = "e74ff1ab13e0db184841c456c7fbfce0c2210bdb" }

@@ -1,0 +1,4 @@
+project: zebra-chain
+kind: Changed
+body: The post-quantum test signer returns the raw Bonsai signature used by ZIP 273 variant 0.
+time: 2026-12-08T23:00:00.000000000Z

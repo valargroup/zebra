@@ -1,0 +1,4 @@
+project: zebra-script
+kind: breaking
+body: NU8 post-quantum signature checks verify the full 7,812-byte Bonsai signature. A signature with a trailing hash type byte fails the argument size check.
+time: 2026-12-08T23:00:00.000000000Z
