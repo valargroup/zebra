@@ -249,7 +249,7 @@ fn signed_transparent_v7_signs_the_zip_248_sighash() {
 }
 
 /// A [`transaction::PqSigningKey`] owns coins locked to the SHA-256 hash of its single-key body,
-/// and signs the message of a PQ input with a Bonsai signature and the `SIGHASH_ALL` byte. Its
+/// and signs the message of a PQ input with a raw Bonsai signature. Its
 /// unlock scripts use the shortest pushes.
 #[test]
 fn a_pq_signing_key_signs_the_message_of_a_pq_input() {
@@ -295,8 +295,7 @@ fn a_pq_signing_key_signs_the_message_of_a_pq_input() {
         )
         .expect("the transaction has the NU8 branch ID and its PQ coin");
     let signature = key.sign_pq_input(&sighasher, NetworkKind::Regtest, 0);
-    let (hash_type, signature) = signature.split_last().expect("a signature");
-    assert_eq!(*hash_type, 0x01, "PQ signatures use SIGHASH_ALL");
+    assert_eq!(signature.len(), zpq_blake2_160::SIGNATURE_BYTES);
 
     let message = |network| {
         sighasher
@@ -306,12 +305,12 @@ fn a_pq_signing_key_signs_the_message_of_a_pq_input() {
     assert!(zpq_blake2_160::verify(
         &public_key,
         &message(NetworkKind::Regtest),
-        signature
+        &signature
     ));
     assert!(!zpq_blake2_160::verify(
         &public_key,
         &message(NetworkKind::Mainnet),
-        signature
+        &signature
     ));
 
     for (data, push) in [
